@@ -44,6 +44,8 @@ paths:
           description: A mock_timeline was sent and the model gateway failed while processing it (error model_provider_unavailable, with the failing operation). The stream is not started and no output is produced.
         '400':
           description: Invalid request, for example an unsupported protocol or model_provider (error unsupported_model_provider, with the supported names).
+        '403':
+          description: model_base_url or model_api_key was sent without an admin-scoped key, or the server does not allow request overrides (error model_endpoint_override_forbidden, with the fields sent).
         '503':
           description: The model gateway is not configured correctly (error model_provider_misconfigured, with a reason).
         '200':
@@ -440,8 +442,13 @@ components:
           enum: [mock, http]
         model_base_url:
           type: string
+          description: >-
+            Operator-only. Refused with 403 model_endpoint_override_forbidden
+            unless the server sets ALLOW_REQUEST_MODEL_ENDPOINT=true and the
+            caller uses an admin-scoped key.
         model_api_key:
           type: string
+          description: Operator-only, same rule as model_base_url.
         model_timeout_ms:
           type: integer
         output_languages:

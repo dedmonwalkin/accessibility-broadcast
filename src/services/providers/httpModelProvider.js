@@ -1,4 +1,5 @@
 import { validateOutboundBaseUrl } from '../../utils/security.js';
+import { outboundFetch } from '../../utils/outbound.js';
 import { runtimeConfig } from '../../config/runtime.js';
 import { clientError, upstreamError } from '../../utils/errors.js';
 
@@ -19,10 +20,12 @@ function withTimeout(signal, timeoutMs) {
   };
 }
 
-async function postJson({ endpoint, payload, timeoutMs, headers = {}, signal }) {
+async function postJson({ endpoint, payload, timeoutMs, headers = {}, signal, allowPrivate }) {
   const timeout = withTimeout(signal, timeoutMs);
   try {
-    const response = await fetch(endpoint, {
+    // outboundFetch checks resolved addresses and never follows redirects, so
+    // the `Authorization` header cannot be steered to another host.
+    const response = await outboundFetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -30,9 +33,7 @@ async function postJson({ endpoint, payload, timeoutMs, headers = {}, signal }) 
       },
       body: JSON.stringify(payload),
       signal: timeout.signal,
-      // Never auto-follow redirects: credentials in `Authorization` must not
-      // be silently re-sent to a different origin.
-      redirect: 'manual'
+      allowPrivate
     });
 
     if (response.status >= 300 && response.status < 400) {
@@ -94,11 +95,13 @@ export function createHttpModelProvider(config = {}) {
   }
 
   const headers = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
+  const allowPrivate = rt.outboundAllowPrivate ||
+    rt.modelProviderAllowedHosts.includes(new URL(baseUrl).hostname.replace(/^\[|\]$/g, ''));
 
   async function call(operation, path, input) {
     let result;
     try {
-      result = await postJson({ endpoint: endpoint(baseUrl, path), payload: input, timeoutMs, headers });
+      result = await postJson({ endpoint: endpoint(baseUrl, path), payload: input, timeoutMs, headers, allowPrivate });
     } catch (err) {
       throw upstreamError(
         'model_provider_unavailable',

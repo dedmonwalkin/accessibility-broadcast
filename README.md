@@ -89,6 +89,9 @@ Set:
 ```bash
 export MODEL_PROVIDER=http
 export MODEL_HTTP_BASE_URL=http://localhost:4011
+# Outbound http:// and private addresses are refused by default, in every
+# environment. Opt in for the local stub only:
+export MODEL_PROVIDER_ALLOWED_HOSTS=localhost
 ```
 
 The included stub does not transcribe: it answers with a random sample phrase

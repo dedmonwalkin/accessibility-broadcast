@@ -58,8 +58,12 @@ export function runtimeConfig() {
     translationCacheMaxSize: parseIntEnv(env.TRANSLATION_CACHE_MAX_SIZE, 'TRANSLATION_CACHE_MAX_SIZE', 10000),
     modelHttpTimeoutMs: parseIntEnv(env.MODEL_HTTP_TIMEOUT_MS, 'MODEL_HTTP_TIMEOUT_MS', 4000),
     modelProviderAllowedHosts: parseAllowList(env.MODEL_PROVIDER_ALLOWED_HOSTS),
-    outboundAllowPrivate: parseBoolEnv(env.OUTBOUND_ALLOW_PRIVATE_HOSTS, !isProd),
-    outboundAllowInsecure: parseBoolEnv(env.OUTBOUND_ALLOW_INSECURE, !isProd),
+    // Off in every environment; local dev opts in explicitly (see .env.example).
+    outboundAllowPrivate: parseBoolEnv(env.OUTBOUND_ALLOW_PRIVATE_HOSTS, false),
+    outboundAllowInsecure: parseBoolEnv(env.OUTBOUND_ALLOW_INSECURE, false),
+    // Lets admin-scoped keys send model_base_url / model_api_key on stream
+    // start. Off by default; standard keys can never send them.
+    allowRequestModelEndpoint: parseBoolEnv(env.ALLOW_REQUEST_MODEL_ENDPOINT, false),
     lowConfidenceThreshold: Number(env.LOW_CONFIDENCE_THRESHOLD || 0.72),
     maxSseListeners: parseIntEnv(env.MAX_SSE_LISTENERS, 'MAX_SSE_LISTENERS', 200),
     sseIdleTimeoutMs: parseIntEnv(env.SSE_IDLE_TIMEOUT_MS, 'SSE_IDLE_TIMEOUT_MS', 300000),

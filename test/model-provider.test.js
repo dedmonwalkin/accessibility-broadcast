@@ -9,12 +9,17 @@ process.env.ENABLE_POSTGRES = 'false';
 process.env.API_KEYS = 'fixture-key';
 process.env.SSE_PUBLIC_STREAMS = 'true';
 process.env.MODEL_HTTP_BASE_URL = 'http://model-gateway.local';
+// Plain-http dev gateway: an explicit opt-in, as in .env.example.
+process.env.OUTBOUND_ALLOW_INSECURE = 'true';
 const GATEWAY = 'http://model-gateway.local';
 
 const { createHttpModelProvider } = await import('../src/services/providers/httpModelProvider.js');
 const { streamingService, streamEmitter } = await import('../src/services/streamingService.js');
 const { store } = await import('../src/data/store.js');
 const { startServer } = await import('../src/server.js');
+const { setOutboundTransport } = await import('../src/utils/outbound.js');
+// Provider calls go through the guarded transport; route them to the stub below.
+setOutboundTransport((url, options) => globalThis.fetch(url, options));
 
 // Stands in for the gateway. Requests to anything else go to the real fetch,
 // so the tests can still call this server over HTTP.

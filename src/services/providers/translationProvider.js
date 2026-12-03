@@ -1,5 +1,6 @@
 import { runtimeConfig } from '../../config/runtime.js';
 import { validateOutboundBaseUrl } from '../../utils/security.js';
+import { outboundFetch } from '../../utils/outbound.js';
 
 const DEFAULT_TIMEOUT_MS = Number(process.env.TRANSLATION_HTTP_TIMEOUT_MS || 5000);
 
@@ -15,6 +16,15 @@ function safeBaseUrl(raw, rt) {
     // eslint-disable-next-line no-console
     console.warn(`[accessibility-broadcast] translation base URL rejected: ${err.message}; falling back to mock provider.`);
     return null;
+  }
+}
+
+function privateAllowed(baseUrl, rt) {
+  if (rt.outboundAllowPrivate) return true;
+  try {
+    return rt.modelProviderAllowedHosts.includes(new URL(baseUrl).hostname.replace(/^\[|\]$/g, ''));
+  } catch {
+    return false;
   }
 }
 
@@ -59,7 +69,7 @@ const mockTranslationProvider = {
   }
 };
 
-function createLibreTranslateProvider({ baseUrl, apiKey }) {
+function createLibreTranslateProvider({ baseUrl, apiKey, allowPrivate }) {
   const cache = createBoundedCache();
   const url = `${baseUrl.replace(/\/$/, '')}/translate`;
 
@@ -78,12 +88,12 @@ function createLibreTranslateProvider({ baseUrl, apiKey }) {
       try {
         const body = { q: text, source, target, format: 'text' };
         if (apiKey) body.api_key = apiKey;
-        const res = await fetch(url, {
+        const res = await outboundFetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
           signal: t.signal,
-          redirect: 'manual'
+          allowPrivate
         });
         if (!res.ok) throw new Error(`LibreTranslate error: ${res.status}`);
         const data = await res.json();
@@ -100,7 +110,7 @@ function createLibreTranslateProvider({ baseUrl, apiKey }) {
   };
 }
 
-function createDeeplProvider({ apiKey, baseUrl }) {
+function createDeeplProvider({ apiKey, baseUrl, allowPrivate }) {
   const cache = createBoundedCache();
   const apiUrl = `${(baseUrl || 'https://api-free.deepl.com').replace(/\/$/, '')}/v2/translate`;
 
@@ -116,7 +126,7 @@ function createDeeplProvider({ apiKey, baseUrl }) {
 
       const t = withTimeout(DEFAULT_TIMEOUT_MS);
       try {
-        const res = await fetch(apiUrl, {
+        const res = await outboundFetch(apiUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -124,7 +134,7 @@ function createDeeplProvider({ apiKey, baseUrl }) {
           },
           body: JSON.stringify({ text: [text], target_lang: target }),
           signal: t.signal,
-          redirect: 'manual'
+          allowPrivate
         });
         if (!res.ok) throw new Error(`DeepL error: ${res.status}`);
         const data = await res.json();
@@ -156,12 +166,12 @@ export function createTranslationProvider(config = {}) {
     const baseUrl = rawBaseUrl ? safeBaseUrl(rawBaseUrl, rt) : '';
     if (!rawBaseUrl) selected.name = 'mock(libretranslate_missing_base_url)';
     else if (!baseUrl) selected.name = 'mock(libretranslate_base_url_rejected)';
-    else selected = createLibreTranslateProvider({ baseUrl, apiKey });
+    else selected = createLibreTranslateProvider({ baseUrl, apiKey, allowPrivate: privateAllowed(baseUrl, rt) });
   } else if (provider === 'deepl') {
     const baseUrl = rawBaseUrl ? safeBaseUrl(rawBaseUrl, rt) : '';
     if (!apiKey) selected.name = 'mock(deepl_missing_api_key)';
     else if (rawBaseUrl && !baseUrl) selected.name = 'mock(deepl_base_url_rejected)';
-    else selected = createDeeplProvider({ apiKey, baseUrl });
+    else selected = createDeeplProvider({ apiKey, baseUrl, allowPrivate: baseUrl ? privateAllowed(baseUrl, rt) : false });
   }
   // Keep the string API for existing callers while delivery uses explicit status.
   selected.translate = async (...args) => (await selected.translateCaption(...args)).text;
