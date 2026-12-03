@@ -82,14 +82,32 @@ jobs:
           docker build -t accessibility-broadcast-gateway:ci -f Dockerfile.model-gateway .
       - name: Start containers and check health
         run: |
-          # API_KEYS is a throwaway value so the app starts with auth enabled.
-          docker run -d --name app -p 3000:3000 -e API_KEYS=ci-smoke-key accessibility-broadcast:ci
+          # Throwaway values so the app starts in production mode with auth enabled.
+          docker run -d --name app -p 3000:3000 -e API_KEYS=ci-smoke-key -e API_KEY_PEPPER=ci-smoke-pepper accessibility-broadcast:ci
           docker run -d --name gateway -p 4011:4011 accessibility-broadcast-gateway:ci
           for url in http://127.0.0.1:3000/health http://127.0.0.1:4011/health; do
             curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-all-errors "$url"
             echo
           done
           docker exec app node --version
+      - name: Check the app image runs unprivileged in production mode
+        run: |
+          test "$(docker exec app id -u)" != "0"
+          test "$(docker exec app id -u -n)" = "node"
+          test "$(docker exec app printenv NODE_ENV)" = "production"
+      - name: Check the app image refuses to start without a pepper
+        run: |
+          # Must exit non-zero on its own; `timeout` returns 124 if it keeps running.
+          set +e
+          timeout 30 docker run --rm -e API_KEYS=ci-smoke-key accessibility-broadcast:ci > no-pepper.log 2>&1
+          status=$?
+          set -e
+          cat no-pepper.log
+          if [ "$status" -eq 0 ] || [ "$status" -eq 124 ]; then
+            echo "expected a non-zero exit without API_KEY_PEPPER, got $status"
+            exit 1
+          fi
+          grep -q "API_KEY_PEPPER" no-pepper.log
       - name: Container logs
         if: failure()
         run: |

@@ -7,6 +7,8 @@ RUN npm ci --omit=dev
 
 COPY examples/ ./examples/
 
+USER node
+
 EXPOSE 4011
 
 CMD ["node", "examples/model-gateway/server.js"]
