@@ -9,6 +9,8 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
       API_KEYS: ${API_KEYS:-}
+      # Required when NODE_ENV=production; the app refuses to start without it.
+      API_KEY_PEPPER: ${API_KEY_PEPPER:-}
       ENABLE_POSTGRES: "true"
       DATABASE_URL: postgresql://postgres:postgres@db:5432/accessibility_broadcast
       SNAPSHOT_INTERVAL_MS: ${SNAPSHOT_INTERVAL_MS:-300000}

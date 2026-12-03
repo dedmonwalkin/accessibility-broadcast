@@ -146,6 +146,7 @@ test('private and plain-http outbound are off by default in every environment', 
     for (const nodeEnv of ['development', 'test', 'production']) {
       process.env.NODE_ENV = nodeEnv;
       process.env.API_KEYS = 'k';
+      process.env.API_KEY_PEPPER = 'test-pepper';
       delete process.env.OUTBOUND_ALLOW_PRIVATE_HOSTS;
       delete process.env.OUTBOUND_ALLOW_INSECURE;
       delete process.env.ALLOW_REQUEST_MODEL_ENDPOINT;

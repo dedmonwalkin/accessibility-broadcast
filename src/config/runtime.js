@@ -9,6 +9,17 @@ function parseIntEnv(raw, name, fallback) {
   return n;
 }
 
+// A number in [0, 1], for thresholds such as LOW_CONFIDENCE_THRESHOLD.
+// Number('') is 0 and Number('abc') is NaN, so both are checked explicitly.
+function parseUnitIntervalEnv(raw, name, fallback) {
+  if (raw === undefined || String(raw).trim() === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0 || n > 1) {
+    throw new Error(`config: ${name} must be a number from 0 to 1, got "${raw}"`);
+  }
+  return n;
+}
+
 function parseBoolEnv(raw, fallback) {
   if (raw === undefined || raw === '') return fallback;
   const v = String(raw).trim().toLowerCase();
@@ -30,6 +41,16 @@ export function runtimeConfig() {
     throw new Error(
       'config: production start with no API keys configured. ' +
       'Set API_KEYS (and optionally ADMIN_API_KEYS), or explicitly set AUTH_DISABLED=true.'
+    );
+  }
+
+  // Without a pepper, key digests use a constant that is public in this
+  // repository, so an env or memory dump could be checked offline against
+  // guessed keys. Production must set its own.
+  if (isProd && !authDisabled && !String(env.API_KEY_PEPPER || '').trim()) {
+    throw new Error(
+      'config: production start with no API_KEY_PEPPER. ' +
+      'Set it to a persistent random secret (e.g. `openssl rand -hex 32`).'
     );
   }
 
@@ -64,7 +85,7 @@ export function runtimeConfig() {
     // Lets admin-scoped keys send model_base_url / model_api_key on stream
     // start. Off by default; standard keys can never send them.
     allowRequestModelEndpoint: parseBoolEnv(env.ALLOW_REQUEST_MODEL_ENDPOINT, false),
-    lowConfidenceThreshold: Number(env.LOW_CONFIDENCE_THRESHOLD || 0.72),
+    lowConfidenceThreshold: parseUnitIntervalEnv(env.LOW_CONFIDENCE_THRESHOLD, 'LOW_CONFIDENCE_THRESHOLD', 0.72),
     maxSseListeners: parseIntEnv(env.MAX_SSE_LISTENERS, 'MAX_SSE_LISTENERS', 200),
     sseIdleTimeoutMs: parseIntEnv(env.SSE_IDLE_TIMEOUT_MS, 'SSE_IDLE_TIMEOUT_MS', 300000),
     cleanupIntervalMs: parseIntEnv(env.CLEANUP_INTERVAL_MS, 'CLEANUP_INTERVAL_MS', 60 * 60 * 1000),
