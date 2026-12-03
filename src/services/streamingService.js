@@ -5,6 +5,7 @@ import { clientError, isModelProviderError } from '../utils/errors.js';
 import { createModelProvider, resolveModelProviderName } from './providers/modelProvider.js';
 import { createTranslationProvider } from './providers/translationProvider.js';
 import { runtimeConfig } from '../config/runtime.js';
+import { SCOPE_ADMIN } from '../utils/auth.js';
 
 const translationProvider = createTranslationProvider();
 
@@ -371,6 +372,25 @@ function recordModelProviderSuccess(stream) {
   if (wasInterrupted) store.log('stream.model_provider.recovered', { streamId: stream.id });
 }
 
+// A model gateway URL or key sent with a request decides where this server
+// makes outbound calls and with what credential, so it is operator-only:
+// refused unless ALLOW_REQUEST_MODEL_ENDPOINT is on and the caller holds an
+// admin-scoped key. Everyone else uses MODEL_HTTP_BASE_URL / MODEL_HTTP_API_KEY.
+function assertModelEndpointOverrideAllowed(input, scope) {
+  const sent = ['model_base_url', 'model_api_key'].filter(
+    (field) => input[field] !== undefined && input[field] !== null && input[field] !== ''
+  );
+  if (!sent.length) return;
+  if (runtimeConfig().allowRequestModelEndpoint && scope === SCOPE_ADMIN) return;
+  const err = clientError(
+    'model_endpoint_override_forbidden',
+    `${sent.join(', ')} can only be set by the operator`,
+    { fields: sent }
+  );
+  err.statusCode = 403;
+  throw err;
+}
+
 async function runPipeline({ stream, timeline, providerConfig }) {
   const provider = createModelProvider(providerConfig);
   const events = [];
@@ -457,7 +477,9 @@ export const streamingService = {
     return stream;
   },
 
-  async startStream(id, input = {}) {
+  // `options.scope` is the caller's auth scope ('standard' | 'admin').
+  async startStream(id, input = {}, options = {}) {
+    assertModelEndpointOverrideAllowed(input, options.scope);
     const stream = assertStream(id);
     assertRequired(input, ['protocol', 'source_url']);
 

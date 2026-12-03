@@ -1,4 +1,6 @@
+import net from 'node:net';
 import { URL } from 'node:url';
+import { bareHostname, isPublicUnicast } from './outbound.js';
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -27,26 +29,18 @@ export function jsonForScript(value) {
     .replaceAll('\u2029', '\\u2029');
 }
 
-const PRIVATE_HOST_PATTERNS = [
-  /^127\./,
-  /^10\./,
-  /^192\.168\./,
-  /^172\.(1[6-9]|2[0-9]|3[0-1])\./,
-  /^169\.254\./,
-  /^::1$/,
-  /^fc[0-9a-f]{2}:/i,
-  /^fd[0-9a-f]{2}:/i,
-  /^fe80:/i,
-  /^localhost$/i
-];
-
-function isPrivateHost(hostname) {
-  return PRIVATE_HOST_PATTERNS.some((re) => re.test(hostname));
+// Names that always mean "this machine". Everything else that is a name is
+// checked after DNS resolution, at connect time (see utils/outbound.js).
+function isLocalName(hostname) {
+  const h = hostname.toLowerCase().replace(/\.$/, '');
+  return h === 'localhost' || h.endsWith('.localhost');
 }
 
-// Validates a user-configurable outbound base URL (model gateway, translation
-// provider). Rejects private/link-local/loopback by default; requires https
-// in production unless the host is in `allowHosts`.
+// Validates an operator-configured outbound base URL (model gateway,
+// translation provider). This is the static half of the SSRF guard: IP
+// literals must be public unicast, localhost names are refused, and https is
+// required unless `allowInsecure` or the host is in `allowHosts`. DNS names
+// are re-checked against their resolved addresses on every connection.
 //
 // Returns a sanitized URL string. Throws if the URL is unsafe.
 export function validateOutboundBaseUrl(value, opts = {}) {
@@ -61,15 +55,19 @@ export function validateOutboundBaseUrl(value, opts = {}) {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     throw new Error('outbound_url_protocol_not_allowed');
   }
-  const hostAllowed = allowHosts.includes(url.hostname);
+  if (url.username || url.password) {
+    throw new Error('outbound_url_embedded_credentials');
+  }
+  const host = bareHostname(url);
+  const hostAllowed = allowHosts.includes(host);
   if (url.protocol === 'http:' && !allowInsecure && !hostAllowed) {
     throw new Error('outbound_url_http_not_allowed');
   }
-  if (isPrivateHost(url.hostname) && !allowPrivate && !hostAllowed) {
-    throw new Error('outbound_url_private_host_not_allowed');
-  }
-  if (url.username || url.password) {
-    throw new Error('outbound_url_embedded_credentials');
+  if (!allowPrivate && !hostAllowed) {
+    const literal = net.isIP(host) !== 0;
+    if ((literal && !isPublicUnicast(host)) || (!literal && isLocalName(host))) {
+      throw new Error('outbound_url_private_host_not_allowed');
+    }
   }
   return url.toString().replace(/\/$/, '');
 }

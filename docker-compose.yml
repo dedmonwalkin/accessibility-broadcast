@@ -14,6 +14,9 @@ services:
       SNAPSHOT_INTERVAL_MS: ${SNAPSHOT_INTERVAL_MS:-300000}
       MODEL_PROVIDER: ${MODEL_PROVIDER:-http}
       MODEL_HTTP_BASE_URL: http://model-gateway:4011
+      # The bundled gateway is plain http on the compose network; allow just
+      # that host rather than all private addresses.
+      MODEL_PROVIDER_ALLOWED_HOSTS: model-gateway
     depends_on:
       db:
         condition: service_healthy

@@ -7,6 +7,7 @@ import { viewerPreferencesService } from '../src/services/viewerPreferencesServi
 import { feedbackService } from '../src/services/feedbackService.js';
 import { adIntegrationService } from '../src/services/adIntegrationService.js';
 import { AccessibilityClient } from '../sdk/js/index.js';
+import { setOutboundTransport } from '../src/utils/outbound.js';
 
 const require = createRequire(import.meta.url);
 
@@ -202,6 +203,10 @@ test('sdk client builds requests for viewer and stream APIs', async () => {
 test('http model provider uses configured HTTP endpoints', async () => {
   resetStore();
   const originalFetch = globalThis.fetch;
+  const savedBaseUrl = process.env.MODEL_HTTP_BASE_URL;
+  // The gateway comes from operator config, never from the request.
+  process.env.MODEL_HTTP_BASE_URL = 'https://model-gateway.example';
+  const restoreTransport = setOutboundTransport((url, options) => globalThis.fetch(url, options));
   const endpoints = [];
   globalThis.fetch = async (url, options = {}) => {
     const asString = String(url);
@@ -280,7 +285,6 @@ test('http model provider uses configured HTTP endpoints', async () => {
       protocol: 'rtmp',
       source_url: 'rtmp://encoder.local/live/http',
       model_provider: 'http',
-      model_base_url: 'http://model-gateway.local',
       mock_timeline: [
         {
           transcript: 'The striker takes a shot and scores.',
@@ -297,6 +301,9 @@ test('http model provider uses configured HTTP endpoints', async () => {
     assert.equal(endpoints.some((item) => item.endsWith('/v1/models/sign-script')), true);
   } finally {
     globalThis.fetch = originalFetch;
+    restoreTransport();
+    if (savedBaseUrl === undefined) delete process.env.MODEL_HTTP_BASE_URL;
+    else process.env.MODEL_HTTP_BASE_URL = savedBaseUrl;
   }
 });
 

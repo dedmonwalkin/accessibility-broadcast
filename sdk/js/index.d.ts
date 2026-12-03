@@ -20,7 +20,9 @@ export interface StartStreamRequest {
   transport?: string;
   camera_id?: string;
   model_provider?: ModelProvider;
+  /** Operator-only: needs an admin key and ALLOW_REQUEST_MODEL_ENDPOINT=true on the server, else 403. */
   model_base_url?: string;
+  /** Operator-only, same rule as model_base_url. */
   model_api_key?: string;
   model_timeout_ms?: number;
   sign_presentation_mode?: 'avatar_2d' | 'basic_signs_book';

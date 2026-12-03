@@ -229,11 +229,11 @@ async function route(req, res) {
     if (requiresAuth && !scope) {
       return sendJson(res, 401, { error: 'unauthorized' });
     }
-    if (isAdminPath(pathname)) {
-      const needsAdmin = keyStore.hasAdmin;
-      if (needsAdmin && scope !== SCOPE_ADMIN) {
-        return sendJson(res, 403, { error: 'forbidden', required_scope: SCOPE_ADMIN });
-      }
+    // Fail closed: admin and debug routes always need admin scope. With no
+    // ADMIN_API_KEYS configured they are unreachable (AUTH_DISABLED aside),
+    // never open to standard keys.
+    if (isAdminPath(pathname) && scope !== SCOPE_ADMIN) {
+      return sendJson(res, 403, { error: 'forbidden', required_scope: SCOPE_ADMIN });
     }
     req.tenant = tenant;
 
@@ -280,7 +280,7 @@ async function route(req, res) {
     if (method === 'POST' && streamStart) {
       requireValidId(streamStart.id, 'stream_id');
       const body = await readJsonBody(req);
-      const result = await streamingService.startStream(streamStart.id, body);
+      const result = await streamingService.startStream(streamStart.id, body, { scope });
       persistenceService.snapshot('stream.started').catch(() => {});
       return sendJson(res, 200, result);
     }
@@ -660,8 +660,19 @@ function reportModelProviderConfig() {
   }
 }
 
+function reportAdminConfig() {
+  if (keyStore.hasAdmin || runtime.authDisabled) return;
+  // eslint-disable-next-line no-console
+  console.warn(JSON.stringify({
+    ts: new Date().toISOString(),
+    level: 'warn',
+    message: 'No ADMIN_API_KEYS configured: /v1/admin/* and /v1/debug/* will return 403 for every caller.'
+  }));
+}
+
 export async function startServer(port = PORT) {
   reportModelProviderConfig();
+  reportAdminConfig();
   await persistenceService.configure(runtime);
   await persistenceService.loadLatest();
 

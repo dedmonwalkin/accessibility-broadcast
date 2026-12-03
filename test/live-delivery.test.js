@@ -5,6 +5,11 @@ import { store } from '../src/data/store.js';
 import { viewerPreferencesService } from '../src/services/viewerPreferencesService.js';
 import { createCaptionBuffer } from '../src/services/liveCaptionClient.js';
 import { streamingUiService } from '../src/services/streamingUiService.js';
+import { setOutboundTransport } from '../src/utils/outbound.js';
+
+// Outbound provider calls go through the guarded transport; route them to
+// the global fetch these tests stub.
+setOutboundTransport((url, options) => globalThis.fetch(url, options));
 
 // A separate service instance exercises the real translation adapter with gated I/O.
 const before = { provider: process.env.TRANSLATION_PROVIDER, url: process.env.TRANSLATION_HTTP_BASE_URL };
